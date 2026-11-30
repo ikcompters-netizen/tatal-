@@ -4,7 +4,7 @@ import { getBootstrapData, getStore, saveStore } from './db.js';
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '8mb' }));
 
 function isAdminEmail(email) {
   if (!email) return false;
@@ -197,6 +197,65 @@ app.post('/api/orders', (req, res) => {
       coupon_code: appliedCode,
     },
   });
+});
+
+// Track order by order number or email
+app.get('/api/orders/track', (req, res) => {
+  const q = String(req.query.query || '').trim().toLowerCase();
+  if (!q) {
+    return res.status(400).json({ error: 'Please enter an order number or email.' });
+  }
+  const store = getStore();
+  const matches = store.orders.filter(
+    (o) =>
+      o.order_number.toLowerCase() === q ||
+      o.order_number.toLowerCase().replace('#', '') === q.replace('#', '') ||
+      o.customer_email.toLowerCase() === q
+  );
+  res.json({
+    orders: matches.map(({ order_number, status, total, city, created_at, items_json, coupon_code }) => ({
+      order_number,
+      status,
+      total,
+      city,
+      created_at,
+      items_json,
+      coupon_code,
+    })),
+  });
+});
+
+// Submit product review
+app.post('/api/reviews', (req, res) => {
+  const { product_id, author_name, rating, title = '', comment } = req.body || {};
+  if (!product_id || !author_name || !comment || !rating) {
+    return res.status(400).json({ error: 'Please fill in your name, rating, and review.' });
+  }
+  const store = getStore();
+  if (!store.reviews) store.reviews = [];
+  if (!store.nextId.reviews) store.nextId.reviews = 10;
+
+  const review = {
+    id: store.nextId.reviews++,
+    product_id: Number(product_id),
+    author_name: String(author_name).trim(),
+    rating: Math.min(5, Math.max(1, Number(rating))),
+    title: String(title).trim(),
+    comment: String(comment).trim(),
+    created_at: new Date().toISOString(),
+  };
+  store.reviews.unshift(review);
+
+  const product = store.products.find((p) => p.id === Number(product_id));
+  if (product) {
+    const newCount = (product.reviews_count || 0) + 1;
+    const weighted = ((product.rating || 4.9) * (product.reviews_count || 1) + review.rating) / newCount;
+    product.reviews_count = newCount;
+    product.rating = Number(weighted.toFixed(1));
+  }
+
+  saveStore();
+  res.json({ ok: true, review, reviews: store.reviews });
 });
 
 // ================= ADMIN ENDPOINTS =================

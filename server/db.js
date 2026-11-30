@@ -470,12 +470,33 @@ const DEFAULT_STORE = {
     },
   ],
   orders: [],
+  reviews: [
+    {
+      id: 1,
+      product_id: 2,
+      author_name: 'Aqeedat Butt',
+      rating: 5,
+      title: 'Brightening serum vitamin c',
+      comment: 'I really like your Vitamin C serum and this is my second bottle. My skin looks brighter and more even-toned every morning.',
+      created_at: new Date().toISOString(),
+    },
+    {
+      id: 2,
+      product_id: 9,
+      author_name: 'Hira Malik',
+      rating: 5,
+      title: 'Best for acne-prone skin',
+      comment: 'I have sensitive acne-prone skin and this really helped calm my breakouts with zero irritation.',
+      created_at: new Date().toISOString(),
+    },
+  ],
   nextId: {
     products: 15,
     coupons: 4,
     subscribers: 4,
     admin_emails: 2,
     orders: 1,
+    reviews: 3,
   },
 };
 

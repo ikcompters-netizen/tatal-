@@ -104,6 +104,16 @@ export interface AdminEmail {
   created_at: string;
 }
 
+export interface ProductReview {
+  id: number;
+  product_id: number;
+  author_name: string;
+  rating: number;
+  title: string;
+  comment: string;
+  created_at: string;
+}
+
 export interface Order {
   id: number;
   order_number: string;
