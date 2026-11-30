@@ -22,6 +22,7 @@ import {
   Moon,
   Layers,
   Wand2,
+  PackageSearch,
 } from 'lucide-react';
 import { api, type BootstrapResponse } from './lib/api';
 import {
@@ -39,6 +40,7 @@ import { AdminPanel } from './components/AdminPanel';
 import { BrandLogo } from './components/BrandLogo';
 import { SkinQuizModal } from './components/SkinQuizModal';
 import { BundleBuilderModal } from './components/BundleBuilderModal';
+import { OrderTrackerModal } from './components/OrderTrackerModal';
 
 const REVIEWS = [
   {
@@ -101,6 +103,7 @@ export function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
   const [bundleOpen, setBundleOpen] = useState(false);
+  const [trackOpen, setTrackOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   const [user, setUser] = useState<AuthUser | null>(() => {
@@ -125,6 +128,14 @@ export function App() {
   const [wishlistIds, setWishlistIds] = useState<number[]>(() => {
     try {
       const saved = localStorage.getItem('gg_wishlist');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [recentIds, setRecentIds] = useState<number[]>(() => {
+    try {
+      const saved = localStorage.getItem('gg_recent');
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -197,6 +208,15 @@ export function App() {
   useEffect(() => {
     localStorage.setItem('gg_wishlist', JSON.stringify(wishlistIds));
   }, [wishlistIds]);
+
+  useEffect(() => {
+    localStorage.setItem('gg_recent', JSON.stringify(recentIds));
+  }, [recentIds]);
+
+  const openProduct = (product: Product) => {
+    setSelectedProduct(product);
+    setRecentIds((prev) => [product.id, ...prev.filter((id) => id !== product.id)].slice(0, 4));
+  };
 
   useEffect(() => {
     const onHashChange = () => {
@@ -341,7 +361,7 @@ export function App() {
         className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#E7DFD2] bg-white transition duration-300 hover:-translate-y-1 hover:shadow-lg"
       >
         <div
-          onClick={() => setSelectedProduct(product)}
+          onClick={() => openProduct(product)}
           className="relative aspect-[4/4.3] cursor-pointer overflow-hidden bg-[#F3ECE1]"
         >
           <img
@@ -380,7 +400,7 @@ export function App() {
               {product.category} • {product.size}
             </p>
             <h3
-              onClick={() => setSelectedProduct(product)}
+              onClick={() => openProduct(product)}
               className="mt-1 cursor-pointer text-sm font-semibold leading-snug text-[#1F1815] hover:text-[#8E4A34] sm:text-base"
             >
               {product.name}
@@ -581,6 +601,15 @@ export function App() {
             </button>
 
             <button
+              onClick={() => setTrackOpen(true)}
+              className="hidden rounded-full p-2 text-[#4F433B] transition hover:bg-[#EFE7DA] hover:text-[#1F1815] sm:inline-flex"
+              aria-label="Track Order"
+              title="Track Order"
+            >
+              <PackageSearch className="h-5 w-5" />
+            </button>
+
+            <button
               onClick={() => setAuthOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-full border border-[#DDD3C4] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1F1815] transition hover:border-[#8E4A34] sm:px-3.5"
             >
@@ -711,6 +740,17 @@ export function App() {
                 <span className="rounded-full bg-[#1F1815] px-2 py-0.5 text-[10px] text-white">
                   {wishlistIds.length}
                 </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setTrackOpen(true);
+                }}
+                className="flex w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-left text-[#1F1815] hover:bg-[#EFE7DA]"
+              >
+                <PackageSearch className="h-4 w-4 text-[#8E4A34]" /> Track Your Order
               </button>
             </div>
 
@@ -1200,6 +1240,24 @@ export function App() {
         </div>
       </section>
 
+      {/* RECENTLY VIEWED */}
+      {recentIds.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pb-12 sm:px-6 sm:pb-16">
+          <div className="mb-6">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#8E4A34]">Pick Up Where You Left Off</p>
+            <h2 className="mt-1 font-serif-editorial text-3xl font-semibold sm:text-4xl">
+              <em className="font-normal italic">Recently</em> Viewed
+            </h2>
+          </div>
+          <div className="grid grid-cols-2 gap-3.5 sm:gap-5 lg:grid-cols-4">
+            {recentIds
+              .map((id) => products.find((p) => p.id === id))
+              .filter((p): p is Product => Boolean(p))
+              .map(renderProductCard)}
+          </div>
+        </section>
+      )}
+
       {/* NEWSLETTER */}
       <section className="border-t border-[#E5DDD0] bg-[#EFE7DA]/70 py-12 sm:py-14">
         <div className="mx-auto max-w-2xl px-4 text-center">
@@ -1290,10 +1348,18 @@ export function App() {
           <div>
             <h4 className="text-xs font-bold uppercase tracking-widest text-[#D89B7E]">Customer Care</h4>
             <ul className="mt-3 space-y-2 text-xs text-[#CBBBA6]">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setTrackOpen(true)}
+                  className="text-left underline underline-offset-4 transition hover:text-white"
+                >
+                  Track Your Order
+                </button>
+              </li>
               <li>Dermatologist Tested Formulas</li>
               <li>100% Cruelty-Free & Ethical</li>
               <li>{contact.returnPolicy}</li>
-              <li>Cash on Delivery Nationwide</li>
             </ul>
           </div>
         </div>
@@ -1328,8 +1394,10 @@ export function App() {
       {/* Modals & Drawers */}
       <ProductModal
         product={selectedProduct}
+        reviews={data.reviews || []}
         onClose={() => setSelectedProduct(null)}
         onAddToCart={handleAddToCart}
+        onReviewSubmitted={loadStore}
       />
 
       <SkinQuizModal
@@ -1337,7 +1405,7 @@ export function App() {
         onClose={() => setQuizOpen(false)}
         products={products}
         onAddMultipleToCart={handleAddMultipleToCart}
-        onViewProduct={(p) => setSelectedProduct(p)}
+        onViewProduct={(p) => openProduct(p)}
       />
 
       <BundleBuilderModal
@@ -1346,6 +1414,8 @@ export function App() {
         products={products}
         onAddBundleToCart={handleAddMultipleToCart}
       />
+
+      <OrderTrackerModal open={trackOpen} onClose={() => setTrackOpen(false)} />
 
       <CartDrawer
         open={cartOpen}

@@ -470,12 +470,33 @@ const DEFAULT_STORE = {
     },
   ],
   orders: [],
+  reviews: [
+    {
+      id: 1,
+      product_id: 2,
+      author_name: 'Aqeedat Butt',
+      rating: 5,
+      title: 'Brightening serum vitamin c',
+      comment: 'I really like your Vitamin C serum and this is my second bottle. My skin looks brighter and more even-toned every morning.',
+      created_at: new Date().toISOString(),
+    },
+    {
+      id: 2,
+      product_id: 9,
+      author_name: 'Hira Malik',
+      rating: 5,
+      title: 'Best for acne-prone skin',
+      comment: 'I have sensitive acne-prone skin and this really helped calm my breakouts with zero irritation.',
+      created_at: new Date().toISOString(),
+    },
+  ],
   nextId: {
     products: 15,
     coupons: 4,
     subscribers: 4,
     admin_emails: 2,
     orders: 1,
+    reviews: 3,
   },
 };
 
@@ -518,11 +539,14 @@ export function saveStore() {
 
 export function getBootstrapData() {
   const store = getStore();
+  if (!store.reviews) store.reviews = [...DEFAULT_STORE.reviews];
+  if (!store.nextId.reviews) store.nextId.reviews = 3;
   return {
     homePage: store.settings.homePage,
     contact: store.settings.contact,
     firebaseConfig: store.settings.firebaseConfig,
     products: [...store.products].sort((a, b) => b.is_bestseller - a.is_bestseller || a.id - b.id),
+    reviews: store.reviews,
     activeCoupons: store.coupons
       .filter((c) => c.active === 1)
       .map(({ code, type, value, min_order, description }) => ({

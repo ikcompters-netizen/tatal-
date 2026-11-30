@@ -18,8 +18,12 @@ import {
   Shield,
   ToggleLeft,
   ToggleRight,
+  Upload,
+  Pencil,
+  X,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { compressImageFile } from '../lib/imageUpload';
 import type {
   AdminEmail,
   AuthUser,
@@ -102,7 +106,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     description: '',
   });
 
-  // Product add form
+  // Product add / edit form
+  const [editingProductId, setEditingProductId] = useState<number | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [newProduct, setNewProduct] = useState({
     name: '',
     category: 'Face Care',
@@ -284,19 +290,52 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
-  const handleCreateProduct = async (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.createProduct(newProduct, adminEmail);
+      if (editingProductId) {
+        await api.updateProduct(editingProductId, newProduct, adminEmail);
+        flash('ok', 'Product updated!');
+      } else {
+        await api.createProduct(newProduct, adminEmail);
+        flash('ok', 'Product added to catalog!');
+      }
       await onRefreshStore();
+      setEditingProductId(null);
       setNewProduct({
-        ...newProduct,
         name: '',
+        category: 'Face Care',
+        concern: 'Glow',
+        price: 1799,
+        compare_at_price: 3500,
+        size: '30 ML',
+        badge: 'NEW',
+        is_bestseller: 1,
+        is_bundle: 0,
+        image: '/images/brightening-serum.jpg',
         description: '',
+        ingredients: 'Niacinamide, Hyaluronic Acid, Botanical Extracts',
+        how_to_use: 'Apply 3-4 drops morning and night on clean skin.',
       });
-      flash('ok', 'Product added to catalog!');
     } catch (err: unknown) {
-      flash('err', err instanceof Error ? err.message : 'Failed to add product');
+      flash('err', err instanceof Error ? err.message : 'Failed to save product');
+    }
+  };
+
+  const handleImageFileUpload = async (
+    file: File | undefined,
+    onSuccess: (dataUrl: string) => void
+  ) => {
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const dataUrl = await compressImageFile(file);
+      onSuccess(dataUrl);
+      flash('ok', 'Image uploaded and ready!');
+    } catch (err: unknown) {
+      flash('err', err instanceof Error ? err.message : 'Image upload failed');
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -589,6 +628,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       onChange={(e) => setHomeForm({ ...homeForm, heroSecondaryCta: e.target.value })}
                       className="w-full rounded-xl border border-[#DDD3C4] px-3.5 py-2 text-sm"
                     />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="mb-1 block text-xs font-semibold text-[#5C4E45]">Hero Image</label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <img src={homeForm.heroImage} alt="Hero preview" className="h-14 w-20 rounded-xl object-cover border border-[#DDD3C4]" />
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#DDD3C4] bg-[#FAF7F2] px-4 py-2 text-xs font-semibold hover:border-[#8E4A34]">
+                        <Upload className="h-3.5 w-3.5 text-[#8E4A34]" />
+                        Upload Hero Image
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) =>
+                            handleImageFileUpload(e.target.files?.[0], (url) =>
+                              setHomeForm({ ...homeForm, heroImage: url })
+                            )
+                          }
+                        />
+                      </label>
+                      <input
+                        type="text"
+                        value={homeForm.heroImage}
+                        onChange={(e) => setHomeForm({ ...homeForm, heroImage: e.target.value })}
+                        placeholder="Or paste image URL"
+                        className="min-w-0 flex-1 rounded-xl border border-[#DDD3C4] px-3 py-2 text-xs"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1115,8 +1181,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           {/* PRODUCTS */}
           {tab === 'products' && (
             <div className="space-y-6">
-              <form onSubmit={handleCreateProduct} className="rounded-2xl border border-[#E5DDD0] bg-white p-6">
-                <h2 className="font-serif-editorial text-2xl font-semibold">Add New Product</h2>
+              <form onSubmit={handleSaveProduct} className="rounded-2xl border border-[#E5DDD0] bg-white p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-serif-editorial text-2xl font-semibold">
+                    {editingProductId ? 'Edit Product' : 'Add New Product'}
+                  </h2>
+                  {editingProductId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingProductId(null);
+                        setNewProduct({
+                          name: '',
+                          category: 'Face Care',
+                          concern: 'Glow',
+                          price: 1799,
+                          compare_at_price: 3500,
+                          size: '30 ML',
+                          badge: 'NEW',
+                          is_bestseller: 1,
+                          is_bundle: 0,
+                          image: '/images/brightening-serum.jpg',
+                          description: '',
+                          ingredients: 'Niacinamide, Hyaluronic Acid, Botanical Extracts',
+                          how_to_use: 'Apply 3-4 drops morning and night on clean skin.',
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DDD3C4] px-3 py-1 text-xs font-semibold text-[#5C4E45]"
+                    >
+                      <X className="h-3.5 w-3.5" /> Cancel Edit
+                    </button>
+                  )}
+                </div>
+
                 <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-[#5C4E45]">Product Name *</label>
@@ -1173,19 +1270,82 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#5C4E45]">Product Image</label>
-                    <select
-                      value={newProduct.image}
-                      onChange={(e) => setNewProduct({ ...newProduct, image: e.target.value })}
-                      className="w-full rounded-xl border border-[#DDD3C4] px-3 py-2 text-sm"
-                    >
-                      {IMAGE_PRESETS.map((img) => (
-                        <option key={img.url} value={img.url}>
-                          {img.label}
-                        </option>
-                      ))}
-                    </select>
+                    <label className="mb-1 block text-xs font-semibold text-[#5C4E45]">Size / Badge</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={newProduct.size}
+                        onChange={(e) => setNewProduct({ ...newProduct, size: e.target.value })}
+                        placeholder="30 ML"
+                        className="w-full rounded-xl border border-[#DDD3C4] px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={newProduct.badge}
+                        onChange={(e) => setNewProduct({ ...newProduct, badge: e.target.value })}
+                        placeholder="NEW / 50% OFF"
+                        className="w-full rounded-xl border border-[#DDD3C4] px-3 py-2 text-sm"
+                      />
+                    </div>
                   </div>
+
+                  {/* Image Upload + Preview + Presets */}
+                  <div className="sm:col-span-2 lg:col-span-3 rounded-2xl border border-[#EFE7DA] bg-[#FAF7F2] p-4">
+                    <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-[#5C4E45]">
+                      Product Photo (Upload From Device, Pick Preset, or Paste URL)
+                    </label>
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                      <img
+                        src={newProduct.image}
+                        alt="Product preview"
+                        className="h-20 w-20 shrink-0 rounded-2xl border border-[#DDD3C4] bg-white object-cover"
+                      />
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap gap-2">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#8E4A34] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#753B28]">
+                            <Upload className="h-3.5 w-3.5" />
+                            {uploadingImage ? 'Uploading...' : 'Upload Product Photo'}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) =>
+                                handleImageFileUpload(e.target.files?.[0], (url) =>
+                                  setNewProduct({ ...newProduct, image: url })
+                                )
+                              }
+                            />
+                          </label>
+                          <select
+                            value={IMAGE_PRESETS.some((p) => p.url === newProduct.image) ? newProduct.image : ''}
+                            onChange={(e) => {
+                              if (e.target.value) setNewProduct({ ...newProduct, image: e.target.value });
+                            }}
+                            className="rounded-full border border-[#DDD3C4] bg-white px-3.5 py-2 text-xs font-medium"
+                          >
+                            <option value="">Choose Preset Image...</option>
+                            {IMAGE_PRESETS.map((img) => (
+                              <option key={img.url} value={img.url}>
+                                {img.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <input
+                          type="text"
+                          value={newProduct.image.startsWith('data:') ? '' : newProduct.image}
+                          onChange={(e) => setNewProduct({ ...newProduct, image: e.target.value })}
+                          placeholder={
+                            newProduct.image.startsWith('data:')
+                              ? 'Custom uploaded image ready'
+                              : 'Or paste image URL (https://...)'
+                          }
+                          className="w-full rounded-xl border border-[#DDD3C4] bg-white px-3 py-1.5 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="sm:col-span-2 lg:col-span-3">
                     <label className="mb-1 block text-xs font-semibold text-[#5C4E45]">Description</label>
                     <textarea
@@ -1200,7 +1360,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   type="submit"
                   className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#1F1815] px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-white hover:bg-[#8E4A34]"
                 >
-                  <Plus className="h-3.5 w-3.5" /> Add Product
+                  {editingProductId ? <Save className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+                  {editingProductId ? 'Save Product Changes' : 'Add Product'}
                 </button>
               </form>
 
@@ -1212,7 +1373,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       key={p.id}
                       className="flex items-center gap-3 rounded-2xl border border-[#F0E9DD] bg-[#FAF7F2] p-3"
                     >
-                      <img src={p.image} alt={p.name} className="h-16 w-16 rounded-xl object-cover" />
+                      <img src={p.image} alt={p.name} className="h-16 w-16 shrink-0 rounded-xl object-cover" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold text-[#1F1815]">{p.name}</p>
                         <p className="text-xs text-[#6B5D54]">
@@ -1220,11 +1381,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </p>
                       </div>
                       <button
+                        type="button"
+                        onClick={() => {
+                          setEditingProductId(p.id);
+                          setNewProduct({
+                            name: p.name,
+                            category: p.category,
+                            concern: p.concern,
+                            price: p.price,
+                            compare_at_price: p.compare_at_price,
+                            size: p.size,
+                            badge: p.badge,
+                            is_bestseller: p.is_bestseller,
+                            is_bundle: p.is_bundle,
+                            image: p.image,
+                            description: p.description,
+                            ingredients: p.ingredients,
+                            how_to_use: p.how_to_use,
+                          });
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="rounded-lg p-1.5 text-[#5C4E45] hover:bg-white hover:text-[#1F1815]"
+                        title="Edit product"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={async () => {
                           await api.deleteProduct(p.id, adminEmail);
                           await onRefreshStore();
                         }}
                         className="rounded-lg p-1.5 text-red-600 hover:bg-red-50"
+                        title="Delete product"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

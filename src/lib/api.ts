@@ -15,6 +15,7 @@ import type {
   HomePageSettings,
   Order,
   Product,
+  ProductReview,
   Subscriber,
 } from '../types';
 
@@ -23,6 +24,7 @@ export interface BootstrapResponse {
   contact: ContactSettings;
   firebaseConfig: FirebaseConfig;
   products: Product[];
+  reviews?: ProductReview[];
   activeCoupons: Pick<Coupon, 'code' | 'type' | 'value' | 'min_order' | 'description'>[];
 }
 
@@ -37,6 +39,7 @@ interface LocalStore {
   subscribers: Subscriber[];
   adminEmails: AdminEmail[];
   orders: Order[];
+  reviews?: ProductReview[];
 }
 
 function getLocalStore(): LocalStore {
@@ -111,6 +114,7 @@ export const api = {
         contact: local.contact,
         firebaseConfig: local.firebaseConfig,
         products: local.products,
+        reviews: local.reviews || [],
         activeCoupons: local.coupons
           .filter((c) => c.active === 1)
           .map(({ code, type, value, min_order, description }) => ({
@@ -546,6 +550,61 @@ export const api = {
       local.orders = local.orders.map((o) => (o.id === id ? { ...o, status } : o));
       saveLocalStore(local);
       return { ok: true, orders: local.orders };
+    }
+  },
+
+  trackOrder: async (query: string) => {
+    try {
+      return await request<{
+        orders: {
+          order_number: string;
+          status: string;
+          total: number;
+          city: string;
+          created_at: string;
+          items_json: string;
+          coupon_code: string;
+        }[];
+      }>(`/api/orders/track?query=${encodeURIComponent(query)}`);
+    } catch (err) {
+      if (!isApiHttpError(err)) throw err;
+      const local = getLocalStore();
+      const q = query.trim().toLowerCase().replace('#', '');
+      const matches = local.orders.filter(
+        (o) => o.order_number.toLowerCase().replace('#', '') === q || o.customer_email.toLowerCase() === q
+      );
+      return { orders: matches };
+    }
+  },
+
+  submitReview: async (payload: {
+    product_id: number;
+    author_name: string;
+    rating: number;
+    title: string;
+    comment: string;
+  }) => {
+    try {
+      return await request<{ ok: boolean; review: ProductReview; reviews: ProductReview[] }>('/api/reviews', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      if (!isApiHttpError(err)) throw err;
+      const local = getLocalStore();
+      if (!local.reviews) local.reviews = [];
+      const review: ProductReview = {
+        id: Date.now(),
+        product_id: payload.product_id,
+        author_name: payload.author_name,
+        rating: payload.rating,
+        title: payload.title,
+        comment: payload.comment,
+        created_at: new Date().toISOString(),
+      };
+      local.reviews.unshift(review);
+      saveLocalStore(local);
+      return { ok: true, review, reviews: local.reviews };
     }
   },
 };
