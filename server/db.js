@@ -539,11 +539,14 @@ export function saveStore() {
 
 export function getBootstrapData() {
   const store = getStore();
+  if (!store.reviews) store.reviews = [...DEFAULT_STORE.reviews];
+  if (!store.nextId.reviews) store.nextId.reviews = 3;
   return {
     homePage: store.settings.homePage,
     contact: store.settings.contact,
     firebaseConfig: store.settings.firebaseConfig,
     products: [...store.products].sort((a, b) => b.is_bestseller - a.is_bestseller || a.id - b.id),
+    reviews: store.reviews,
     activeCoupons: store.coupons
       .filter((c) => c.active === 1)
       .map(({ code, type, value, min_order, description }) => ({
