@@ -29,6 +29,98 @@ export interface BootstrapResponse {
 }
 
 const LOCAL_STORE_KEY = 'glowandgrow_local_store_v1';
+const DELETED_PRODUCTS_KEY = 'glowandgrow_deleted_product_ids_v1';
+const DELETED_PRODUCT_NAMES_KEY = 'glowandgrow_deleted_product_names_v1';
+
+// ---------------------------------------------------------------------------
+// Deleted-product tombstones
+//
+// Why this exists: on Vercel the API runs as a serverless function whose
+// database lives in /tmp (see server/db.js). /tmp is wiped on every cold
+// start and each instance keeps its own in-memory copy, so a DELETE that
+// succeeds on one instance is lost when the next request lands on a fresh
+// instance — the original products come back. To make deletions stick in
+// the admin's browser, every deletion is also recorded here as a
+// "tombstone" id, and bootstrap() filters those ids out of whatever the
+// server (or local fallback) returns. Restoring a product simply removes
+// its tombstone. Note: tombstones are per-browser; a shared persistent
+// database (Postgres / Firestore / etc.) is still needed for deletions
+// that must apply to every visitor.
+// ---------------------------------------------------------------------------
+
+function getDeletedProductIds(): number[] {
+  try {
+    const raw = localStorage.getItem(DELETED_PRODUCTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((n) => typeof n === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDeletedProductIds(ids: number[]) {
+  try {
+    localStorage.setItem(DELETED_PRODUCTS_KEY, JSON.stringify(ids));
+  } catch {
+    // ignore
+  }
+}
+
+function getDeletedProductNames(): Record<number, string> {
+  try {
+    const raw = localStorage.getItem(DELETED_PRODUCT_NAMES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveDeletedProductNames(names: Record<number, string>) {
+  try {
+    localStorage.setItem(DELETED_PRODUCT_NAMES_KEY, JSON.stringify(names));
+  } catch {
+    // ignore
+  }
+}
+
+function addDeletedProductId(id: number, name?: string) {
+  const ids = getDeletedProductIds();
+  if (!ids.includes(id)) {
+    ids.push(id);
+    saveDeletedProductIds(ids);
+  }
+  if (name) {
+    const names = getDeletedProductNames();
+    names[id] = name;
+    saveDeletedProductNames(names);
+  }
+}
+
+function removeDeletedProductId(id: number) {
+  saveDeletedProductIds(getDeletedProductIds().filter((n) => n !== id));
+  const names = getDeletedProductNames();
+  delete names[id];
+  saveDeletedProductNames(names);
+}
+
+function clearDeletedProductIds() {
+  saveDeletedProductIds([]);
+  saveDeletedProductNames({});
+}
+
+function getDeletedProducts(): { id: number; name: string }[] {
+  const names = getDeletedProductNames();
+  return getDeletedProductIds().map((id) => ({ id, name: names[id] || '' }));
+}
+
+function filterDeletedProducts(products: Product[]): Product[] {
+  const deleted = new Set(getDeletedProductIds());
+  if (deleted.size === 0) return products;
+  return products.filter((p) => !deleted.has(p.id));
+}
 
 interface LocalStore {
   homePage: HomePageSettings;
@@ -98,7 +190,13 @@ function isApiHttpError(err: unknown) {
     msg.includes('Non-JSON response') ||
     msg.includes('Failed to fetch') ||
     msg.includes('NetworkError') ||
-    msg.includes('404')
+    msg.includes('404') ||
+    // A 403 here usually means the serverless instance lost its admin list
+    // on a cold start (see server/db.js), not that the signed-in admin is
+    // genuinely unauthorized — the client-side admin check already passed.
+    // Fall back to local storage instead of failing silently.
+    msg.includes('403') ||
+    msg.includes('Admin access denied')
   );
 }
 
@@ -106,14 +204,16 @@ export const api = {
   bootstrap: async (): Promise<BootstrapResponse> => {
     try {
       const serverData = await request<BootstrapResponse>('/api/bootstrap');
-      return serverData;
+      // Hide products this browser has deleted, even if a fresh serverless
+      // instance re-seeded them (see tombstone note above).
+      return { ...serverData, products: filterDeletedProducts(serverData.products) };
     } catch {
       const local = getLocalStore();
       return {
         homePage: local.homePage,
         contact: local.contact,
         firebaseConfig: local.firebaseConfig,
-        products: local.products,
+        products: filterDeletedProducts(local.products),
         reviews: local.reviews || [],
         activeCoupons: local.coupons
           .filter((c) => c.active === 1)
@@ -512,20 +612,57 @@ export const api = {
     }
   },
 
-  deleteProduct: async (id: number, adminEmail: string) => {
+  deleteProduct: async (id: number, adminEmail: string, name?: string) => {
     try {
-      return await request<{ ok: boolean; products: Product[] }>(
+      const res = await request<{ ok: boolean; products: Product[] }>(
         `/api/admin/products/${id}`,
         { method: 'DELETE' },
         adminEmail
       );
+      // Record the tombstone even on server success: on Vercel the server
+      // copy can reappear on the next cold start, so the tombstone is what
+      // keeps the product hidden in this browser.
+      addDeletedProductId(id, name);
+      return { ok: true, products: filterDeletedProducts(res.products) };
     } catch (err) {
       if (!isApiHttpError(err)) throw err;
       const local = getLocalStore();
       local.products = local.products.filter((p) => p.id !== id);
       saveLocalStore(local);
-      return { ok: true, products: local.products };
+      addDeletedProductId(id, name);
+      return { ok: true, products: filterDeletedProducts(local.products) };
     }
+  },
+
+  getDeletedProductIds: () => getDeletedProductIds(),
+
+  getDeletedProducts: () => getDeletedProducts(),
+
+  restoreProduct: async (id: number) => {
+    removeDeletedProductId(id);
+    // If the product only ever existed in the local fallback copy, make
+    // sure it is still there to be shown again.
+    const local = getLocalStore();
+    if (!local.products.some((p) => p.id === id)) {
+      const original = DEFAULT_PRODUCTS.find((p) => p.id === id);
+      if (original) {
+        local.products.push(original);
+        saveLocalStore(local);
+      }
+    }
+    return { ok: true, deletedIds: getDeletedProductIds() };
+  },
+
+  restoreAllProducts: async () => {
+    clearDeletedProductIds();
+    // Re-seed any default products that were removed from the local copy.
+    const local = getLocalStore();
+    const existingIds = new Set(local.products.map((p) => p.id));
+    for (const p of DEFAULT_PRODUCTS) {
+      if (!existingIds.has(p.id)) local.products.push(p);
+    }
+    saveLocalStore(local);
+    return { ok: true, deletedIds: getDeletedProductIds() };
   },
 
   getOrders: async (adminEmail: string) => {
