@@ -6,16 +6,16 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '8mb' }));
 
-function isAdminEmail(email) {
+async function isAdminEmail(email) {
   if (!email) return false;
   const clean = String(email).trim().toLowerCase();
-  const store = getStore();
+  const store = await getStore();
   return store.admin_emails.some((a) => a.email.toLowerCase() === clean);
 }
 
-function requireAdmin(req, res, next) {
+async function requireAdmin(req, res, next) {
   const adminEmail = req.headers['x-admin-email'];
-  if (!isAdminEmail(adminEmail)) {
+  if (!(await isAdminEmail(adminEmail))) {
     return res.status(403).json({
       error: 'Admin access denied. Sign in with an authorized admin email.',
     });
@@ -23,18 +23,18 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-app.get('/api/bootstrap', (_req, res) => {
-  res.json(getBootstrapData());
+app.get('/api/bootstrap', async (_req, res) => {
+  res.json(await getBootstrapData());
 });
 
-app.get('/api/auth/check-admin', (req, res) => {
+app.get('/api/auth/check-admin', async (req, res) => {
   const email = String(req.query.email || '').trim().toLowerCase();
-  const store = getStore();
+  const store = await getStore();
   const row = store.admin_emails.find((a) => a.email.toLowerCase() === email);
   res.json({ isAdmin: Boolean(row), role: row?.role || null });
 });
 
-app.post('/api/coupons/validate', (req, res) => {
+app.post('/api/coupons/validate', async (req, res) => {
   const code = String(req.body?.code || '').trim().toUpperCase();
   const subtotal = Number(req.body?.subtotal || 0);
 
@@ -42,7 +42,7 @@ app.post('/api/coupons/validate', (req, res) => {
     return res.status(400).json({ valid: false, message: 'Please enter a coupon code.' });
   }
 
-  const store = getStore();
+  const store = await getStore();
   const coupon = store.coupons.find((c) => c.code.toUpperCase() === code);
   if (!coupon) {
     return res.status(404).json({ valid: false, message: 'Invalid coupon code.' });
@@ -82,7 +82,7 @@ app.post('/api/coupons/validate', (req, res) => {
   });
 });
 
-app.post('/api/subscribers', (req, res) => {
+app.post('/api/subscribers', async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const name = String(req.body?.name || '').trim();
   const source = String(req.body?.source || 'footer').trim();
@@ -91,7 +91,7 @@ app.post('/api/subscribers', (req, res) => {
     return res.status(400).json({ error: 'Please enter a valid email address.' });
   }
 
-  const store = getStore();
+  const store = await getStore();
   const existing = store.subscribers.find((s) => s.email.toLowerCase() === email);
   if (existing) {
     if (name) existing.name = name;
@@ -104,11 +104,11 @@ app.post('/api/subscribers', (req, res) => {
       created_at: new Date().toISOString(),
     });
   }
-  saveStore();
+  await saveStore();
   res.json({ ok: true, message: 'Thank you for joining GlowandGrow!' });
 });
 
-app.post('/api/orders', (req, res) => {
+app.post('/api/orders', async (req, res) => {
   const {
     customer_name,
     customer_email,
@@ -126,7 +126,7 @@ app.post('/api/orders', (req, res) => {
     return res.status(400).json({ error: 'Please complete all required shipping details.' });
   }
 
-  const store = getStore();
+  const store = await getStore();
   const subtotal = items.reduce((sum, item) => sum + Number(item.price) * Number(item.quantity), 0);
   const homeSettings = store.settings.homePage;
 
@@ -184,7 +184,7 @@ app.post('/api/orders', (req, res) => {
     }
   }
 
-  saveStore();
+  await saveStore();
   res.json({
     ok: true,
     order: {
@@ -200,12 +200,12 @@ app.post('/api/orders', (req, res) => {
 });
 
 // Track order by order number or email
-app.get('/api/orders/track', (req, res) => {
+app.get('/api/orders/track', async (req, res) => {
   const q = String(req.query.query || '').trim().toLowerCase();
   if (!q) {
     return res.status(400).json({ error: 'Please enter an order number or email.' });
   }
-  const store = getStore();
+  const store = await getStore();
   const matches = store.orders.filter(
     (o) =>
       o.order_number.toLowerCase() === q ||
@@ -226,12 +226,12 @@ app.get('/api/orders/track', (req, res) => {
 });
 
 // Submit product review
-app.post('/api/reviews', (req, res) => {
+app.post('/api/reviews', async (req, res) => {
   const { product_id, author_name, rating, title = '', comment } = req.body || {};
   if (!product_id || !author_name || !comment || !rating) {
     return res.status(400).json({ error: 'Please fill in your name, rating, and review.' });
   }
-  const store = getStore();
+  const store = await getStore();
   if (!store.reviews) store.reviews = [];
   if (!store.nextId.reviews) store.nextId.reviews = 10;
 
@@ -254,27 +254,27 @@ app.post('/api/reviews', (req, res) => {
     product.rating = Number(weighted.toFixed(1));
   }
 
-  saveStore();
+  await saveStore();
   res.json({ ok: true, review, reviews: store.reviews });
 });
 
 // ================= ADMIN ENDPOINTS =================
 
-app.put('/api/admin/home', requireAdmin, (req, res) => {
-  const store = getStore();
+app.put('/api/admin/home', requireAdmin, async (req, res) => {
+  const store = await getStore();
   store.settings.homePage = { ...store.settings.homePage, ...req.body };
-  saveStore();
+  await saveStore();
   res.json({ ok: true, homePage: store.settings.homePage });
 });
 
-app.put('/api/admin/contact', requireAdmin, (req, res) => {
-  const store = getStore();
+app.put('/api/admin/contact', requireAdmin, async (req, res) => {
+  const store = await getStore();
   store.settings.contact = { ...store.settings.contact, ...req.body };
-  saveStore();
+  await saveStore();
   res.json({ ok: true, contact: store.settings.contact });
 });
 
-app.put('/api/admin/firebase', requireAdmin, (req, res) => {
+app.put('/api/admin/firebase', requireAdmin, async (req, res) => {
   const {
     apiKey = '',
     authDomain = '',
@@ -284,7 +284,7 @@ app.put('/api/admin/firebase', requireAdmin, (req, res) => {
     appId = '',
     measurementId = '',
   } = req.body || {};
-  const store = getStore();
+  const store = await getStore();
   store.settings.firebaseConfig = {
     apiKey: apiKey.trim(),
     authDomain: authDomain.trim(),
@@ -294,22 +294,22 @@ app.put('/api/admin/firebase', requireAdmin, (req, res) => {
     appId: appId.trim(),
     measurementId: measurementId.trim(),
   };
-  saveStore();
+  await saveStore();
   res.json({ ok: true, firebaseConfig: store.settings.firebaseConfig });
 });
 
-app.get('/api/admin/emails', requireAdmin, (_req, res) => {
-  const store = getStore();
+app.get('/api/admin/emails', requireAdmin, async (_req, res) => {
+  const store = await getStore();
   res.json({ subscribers: store.subscribers, adminEmails: store.admin_emails });
 });
 
-app.post('/api/admin/subscribers', requireAdmin, (req, res) => {
+app.post('/api/admin/subscribers', requireAdmin, async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const name = String(req.body?.name || '').trim();
   if (!email || !email.includes('@')) {
     return res.status(400).json({ error: 'Valid email is required.' });
   }
-  const store = getStore();
+  const store = await getStore();
   const existing = store.subscribers.find((s) => s.email.toLowerCase() === email);
   if (existing) {
     existing.name = name;
@@ -322,26 +322,26 @@ app.post('/api/admin/subscribers', requireAdmin, (req, res) => {
       created_at: new Date().toISOString(),
     });
   }
-  saveStore();
+  await saveStore();
   res.json({ ok: true, subscribers: store.subscribers });
 });
 
-app.delete('/api/admin/subscribers/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/subscribers/:id', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
-  const store = getStore();
+  const store = await getStore();
   store.subscribers = store.subscribers.filter((s) => s.id !== id);
-  saveStore();
+  await saveStore();
   res.json({ ok: true, subscribers: store.subscribers });
 });
 
-app.post('/api/admin/admin-emails', requireAdmin, (req, res) => {
+app.post('/api/admin/admin-emails', requireAdmin, async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const role = String(req.body?.role || 'Admin').trim();
   const addedBy = String(req.headers['x-admin-email'] || 'admin');
   if (!email || !email.includes('@')) {
     return res.status(400).json({ error: 'Valid email is required.' });
   }
-  const store = getStore();
+  const store = await getStore();
   const existing = store.admin_emails.find((a) => a.email.toLowerCase() === email);
   if (existing) {
     existing.role = role;
@@ -354,13 +354,13 @@ app.post('/api/admin/admin-emails', requireAdmin, (req, res) => {
       created_at: new Date().toISOString(),
     });
   }
-  saveStore();
+  await saveStore();
   res.json({ ok: true, adminEmails: store.admin_emails });
 });
 
-app.delete('/api/admin/admin-emails/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/admin-emails/:id', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
-  const store = getStore();
+  const store = await getStore();
   if (store.admin_emails.length <= 1) {
     return res.status(400).json({ error: 'Cannot remove the last admin email.' });
   }
@@ -369,16 +369,16 @@ app.delete('/api/admin/admin-emails/:id', requireAdmin, (req, res) => {
     return res.status(400).json({ error: 'You cannot remove your own currently signed-in admin email.' });
   }
   store.admin_emails = store.admin_emails.filter((a) => a.id !== id);
-  saveStore();
+  await saveStore();
   res.json({ ok: true, adminEmails: store.admin_emails });
 });
 
-app.get('/api/admin/coupons', requireAdmin, (_req, res) => {
-  const store = getStore();
+app.get('/api/admin/coupons', requireAdmin, async (_req, res) => {
+  const store = await getStore();
   res.json({ coupons: store.coupons });
 });
 
-app.post('/api/admin/coupons', requireAdmin, (req, res) => {
+app.post('/api/admin/coupons', requireAdmin, async (req, res) => {
   const {
     code,
     type = 'percent',
@@ -393,7 +393,7 @@ app.post('/api/admin/coupons', requireAdmin, (req, res) => {
   if (!cleanCode || !value || Number(value) <= 0) {
     return res.status(400).json({ error: 'Coupon code and positive discount value are required.' });
   }
-  const store = getStore();
+  const store = await getStore();
   if (store.coupons.some((c) => c.code.toUpperCase() === cleanCode)) {
     return res.status(400).json({ error: 'Coupon code already exists.' });
   }
@@ -409,13 +409,13 @@ app.post('/api/admin/coupons', requireAdmin, (req, res) => {
     active: active ? 1 : 0,
     description,
   });
-  saveStore();
+  await saveStore();
   res.json({ ok: true, coupons: store.coupons });
 });
 
-app.put('/api/admin/coupons/:id', requireAdmin, (req, res) => {
+app.put('/api/admin/coupons/:id', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
-  const store = getStore();
+  const store = await getStore();
   const idx = store.coupons.findIndex((c) => c.id === id);
   if (idx === -1) return res.status(404).json({ error: 'Coupon not found.' });
 
@@ -427,19 +427,19 @@ app.put('/api/admin/coupons/:id', requireAdmin, (req, res) => {
   updated.max_uses = updated.max_uses ? Number(updated.max_uses) : null;
   updated.active = updated.active ? 1 : 0;
   store.coupons[idx] = updated;
-  saveStore();
+  await saveStore();
   res.json({ ok: true, coupons: store.coupons });
 });
 
-app.delete('/api/admin/coupons/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/coupons/:id', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
-  const store = getStore();
+  const store = await getStore();
   store.coupons = store.coupons.filter((c) => c.id !== id);
-  saveStore();
+  await saveStore();
   res.json({ ok: true, coupons: store.coupons });
 });
 
-app.post('/api/admin/products', requireAdmin, (req, res) => {
+app.post('/api/admin/products', requireAdmin, async (req, res) => {
   const {
     name,
     category = 'Face Care',
@@ -459,7 +459,7 @@ app.post('/api/admin/products', requireAdmin, (req, res) => {
   if (!name || !price) {
     return res.status(400).json({ error: 'Product name and price are required.' });
   }
-  const store = getStore();
+  const store = await getStore();
   const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')}-${Date.now().toString().slice(-4)}`;
   store.products.push({
     id: store.nextId.products++,
@@ -481,41 +481,41 @@ app.post('/api/admin/products', requireAdmin, (req, res) => {
     how_to_use,
     in_stock: 1,
   });
-  saveStore();
+  await saveStore();
   res.json({ ok: true, products: store.products });
 });
 
-app.put('/api/admin/products/:id', requireAdmin, (req, res) => {
+app.put('/api/admin/products/:id', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
-  const store = getStore();
+  const store = await getStore();
   const idx = store.products.findIndex((p) => p.id === id);
   if (idx === -1) return res.status(404).json({ error: 'Product not found.' });
   store.products[idx] = { ...store.products[idx], ...req.body };
-  saveStore();
+  await saveStore();
   res.json({ ok: true, products: store.products });
 });
 
-app.delete('/api/admin/products/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/products/:id', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
-  const store = getStore();
+  const store = await getStore();
   store.products = store.products.filter((p) => p.id !== id);
-  saveStore();
+  await saveStore();
   res.json({ ok: true, products: store.products });
 });
 
-app.get('/api/admin/orders', requireAdmin, (_req, res) => {
-  const store = getStore();
+app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
+  const store = await getStore();
   res.json({ orders: store.orders });
 });
 
-app.patch('/api/admin/orders/:id', requireAdmin, (req, res) => {
+app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   const id = Number(req.params.id);
   const status = String(req.body?.status || 'Pending');
-  const store = getStore();
+  const store = await getStore();
   const order = store.orders.find((o) => o.id === id);
   if (order) {
     order.status = status;
-    saveStore();
+    await saveStore();
   }
   res.json({ ok: true, orders: store.orders });
 });

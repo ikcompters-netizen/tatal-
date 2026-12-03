@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createClient } from '@supabase/supabase-js';
 
 const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const dataDir = isServerless ? '/tmp' : path.resolve(process.cwd(), 'data');
@@ -501,44 +502,98 @@ const DEFAULT_STORE = {
 };
 
 let memoryStore = null;
+let warnedSupabaseError = false;
+const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+const supabaseServerKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabase = supabaseUrl && supabaseServerKey
+  ? createClient(supabaseUrl, supabaseServerKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+  : null;
+
+if (!supabase && isServerless) {
+  console.warn('Supabase is not configured. The JSON fallback on Vercel is ephemeral; set SUPABASE_URL and SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY).');
+}
 
 function cloneDefaults() {
   return JSON.parse(JSON.stringify(DEFAULT_STORE));
 }
 
-export function getStore() {
-  if (memoryStore) return memoryStore;
+function readLocalStore() {
   try {
-    if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
-    }
-    if (fs.existsSync(dbFile)) {
-      const raw = fs.readFileSync(dbFile, 'utf8');
-      memoryStore = JSON.parse(raw);
-      return memoryStore;
-    }
+    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+    if (fs.existsSync(dbFile)) return JSON.parse(fs.readFileSync(dbFile, 'utf8'));
   } catch {
-    // Fallback to memory store
+    // Fall back to defaults when local storage is unavailable or invalid.
   }
-  memoryStore = cloneDefaults();
-  saveStore();
+  return cloneDefaults();
+}
+
+function writeLocalStore(store) {
+  try {
+    if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(dbFile, JSON.stringify(store, null, 2));
+  } catch {
+    // Ignore read-only filesystem errors in serverless environments.
+  }
+}
+
+function warnSupabase(error) {
+  if (warnedSupabaseError) return;
+  warnedSupabaseError = true;
+  console.error(`Supabase persistence failed; using local fallback: ${error.message || error}`);
+}
+
+export async function getStore() {
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('app_state')
+        .select('data')
+        .eq('id', 'main')
+        .maybeSingle();
+      if (error) throw error;
+      if (data?.data && typeof data.data === 'object') {
+        memoryStore = data.data;
+        return memoryStore;
+      }
+
+      // Seed a new Supabase project from local JSON (when available), or defaults.
+      memoryStore = memoryStore || readLocalStore();
+      const { error: seedError } = await supabase
+        .from('app_state')
+        .upsert({ id: 'main', data: memoryStore, updated_at: new Date().toISOString() });
+      if (seedError) throw seedError;
+      return memoryStore;
+    } catch (error) {
+      warnSupabase(error);
+    }
+  }
+
+  if (!memoryStore) {
+    memoryStore = readLocalStore();
+    writeLocalStore(memoryStore);
+  }
   return memoryStore;
 }
 
-export function saveStore() {
+export async function saveStore() {
   if (!memoryStore) return;
+  writeLocalStore(memoryStore);
+  if (!supabase) return;
+
   try {
-    if (!fs.existsSync(dataDir)) {
-      fs.mkdirSync(dataDir, { recursive: true });
-    }
-    fs.writeFileSync(dbFile, JSON.stringify(memoryStore, null, 2));
-  } catch {
-    // Ignore read-only FS errors in serverless environments
+    const { error } = await supabase
+      .from('app_state')
+      .upsert({ id: 'main', data: memoryStore, updated_at: new Date().toISOString() });
+    if (error) throw error;
+  } catch (error) {
+    warnSupabase(error);
   }
 }
 
-export function getBootstrapData() {
-  const store = getStore();
+export async function getBootstrapData() {
+  const store = await getStore();
   if (!store.reviews) store.reviews = [...DEFAULT_STORE.reviews];
   if (!store.nextId.reviews) store.nextId.reviews = 3;
   return {
