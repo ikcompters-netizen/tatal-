@@ -520,4 +520,9 @@ app.patch('/api/admin/orders/:id', requireAdmin, async (req, res) => {
   res.json({ ok: true, orders: store.orders });
 });
 
+app.use((error, _req, res, _next) => {
+  console.error('API request failed:', error.message || error);
+  res.status(500).json({ error: 'Could not save changes. Please try again.' });
+});
+
 export default app;

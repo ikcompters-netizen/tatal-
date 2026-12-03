@@ -589,6 +589,7 @@ export async function saveStore() {
     if (error) throw error;
   } catch (error) {
     warnSupabase(error);
+    throw error;
   }
 }
 

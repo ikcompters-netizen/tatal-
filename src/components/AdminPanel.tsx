@@ -21,7 +21,6 @@ import {
   Upload,
   Pencil,
   X,
-  RotateCcw,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { compressImageFile } from '../lib/imageUpload';
@@ -110,8 +109,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Product add / edit form
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
-  // Products deleted in this browser (tombstones) — shown so they can be restored.
-  const [deletedProducts, setDeletedProducts] = useState<{ id: number; name: string }[]>(() => api.getDeletedProducts());
   const [newProduct, setNewProduct] = useState({
     name: '',
     category: 'Face Care',
@@ -326,38 +323,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const handleDeleteProduct = async (product: Product) => {
-    if (!window.confirm(`Remove "${product.name}" from the store?`)) return;
+    if (!window.confirm(`Permanently delete "${product.name}"? This cannot be undone.`)) return;
     try {
-      await api.deleteProduct(product.id, adminEmail, product.name);
-      setDeletedProducts(api.getDeletedProducts());
+      await api.deleteProduct(product.id, adminEmail);
       if (editingProductId === product.id) setEditingProductId(null);
       await onRefreshStore();
       flash('ok', `"${product.name}" removed from the catalog.`);
     } catch (err: unknown) {
       flash('err', err instanceof Error ? err.message : 'Failed to remove product');
-    }
-  };
-
-  const handleRestoreProduct = async (id: number) => {
-    try {
-      await api.restoreProduct(id);
-      setDeletedProducts(api.getDeletedProducts());
-      await onRefreshStore();
-      flash('ok', 'Product restored to the catalog.');
-    } catch (err: unknown) {
-      flash('err', err instanceof Error ? err.message : 'Failed to restore product');
-    }
-  };
-
-  const handleRestoreAllProducts = async () => {
-    if (!window.confirm('Restore all deleted products in this browser?')) return;
-    try {
-      await api.restoreAllProducts();
-      setDeletedProducts(api.getDeletedProducts());
-      await onRefreshStore();
-      flash('ok', 'All deleted products restored.');
-    } catch (err: unknown) {
-      flash('err', err instanceof Error ? err.message : 'Failed to restore products');
     }
   };
 
@@ -794,12 +767,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         />
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            if (!window.confirm('Remove this FAQ from the homepage? Save changes to make this permanent.')) return;
                             setHomeForm({
                               ...homeForm,
                               faqs: homeForm.faqs.filter((f) => f.id !== faq.id),
-                            })
-                          }
+                            });
+                          }}
                           className="rounded-lg p-1.5 text-red-600 hover:bg-red-50"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -989,6 +963,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       </div>
                       <button
                         onClick={async () => {
+                          if (!window.confirm(`Permanently delete subscriber ${s.email}? This cannot be undone.`)) return;
                           try {
                             const res = await api.deleteSubscriber(s.id, adminEmail);
                             setSubscribers(res.subscribers);
@@ -1053,6 +1028,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       </div>
                       <button
                         onClick={async () => {
+                          if (!window.confirm(`Permanently remove admin access for ${a.email}? This cannot be undone.`)) return;
                           try {
                             const res = await api.deleteAdminEmail(a.id, adminEmail);
                             setAdminEmails(res.adminEmails);
@@ -1206,6 +1182,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </button>
                         <button
                           onClick={async () => {
+                            if (!window.confirm(`Permanently delete coupon ${c.code}? This cannot be undone.`)) return;
                             try {
                               const res = await api.deleteCoupon(c.id, adminEmail);
                               setCoupons(res.coupons);
@@ -1468,48 +1445,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
                 {products.length === 0 && (
                   <p className="mt-4 text-sm text-[#6B5D54]">
-                    No products in the catalog. Add one above, or restore deleted products below.
+                    No products in the catalog. Add one above to create a product.
                   </p>
                 )}
               </div>
 
-              {deletedProducts.length > 0 && (
-                <div className="rounded-2xl border border-dashed border-[#DDD3C4] bg-white/70 p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-serif-editorial text-xl font-semibold">
-                      Deleted in this browser ({deletedProducts.length})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={handleRestoreAllProducts}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#DDD3C4] px-3 py-1 text-xs font-semibold text-[#5C4E45] hover:bg-[#F3ECE1]"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" /> Restore All
-                    </button>
-                  </div>
-                  <p className="mt-1 text-xs text-[#6B5D54]">
-                    These products are hidden in this browser. Restore any of them to bring it back.
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {deletedProducts.map((d) => (
-                      <span
-                        key={d.id}
-                        className="inline-flex items-center gap-2 rounded-full border border-[#E5DDD0] bg-[#FAF7F2] py-1 pl-3 pr-1 text-xs font-medium text-[#4F433B]"
-                      >
-                        {d.name ? `${d.name}` : `Product #${d.id}`}
-                        <span className="text-[10px] text-[#A29384]">#{d.id}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleRestoreProduct(d.id)}
-                          className="rounded-full bg-[#1F1815] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#8E4A34]"
-                        >
-                          Restore
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           )}
 

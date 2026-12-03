@@ -18,7 +18,7 @@ The API stores its application state in Supabase Postgres (one JSONB document in
    Alternatively, use `SUPABASE_SERVICE_ROLE_KEY` for the legacy `service_role` key. Keep either key secret: do not prefix it with `VITE_`, expose it in the browser, or commit it.
 4. Restart or redeploy the API. On its first read, it seeds the `main` row from an existing local `data/glowandgrow.json` file if present, otherwise from the built-in defaults. Once the row exists, Supabase becomes the source of truth. Existing local JSON data is not automatically merged into an already-seeded Supabase row.
 
-The app uses `@supabase/supabase-js` only on the server. No API routes or response shapes need to change. You can verify setup by visiting `/api/bootstrap`; the API logs a Supabase persistence warning and falls back locally if the connection or table is unavailable.
+The app uses `@supabase/supabase-js` only on the server. No API routes or response shapes need to change. You can verify setup by visiting `/api/bootstrap`; the API logs a Supabase persistence warning and falls back locally if the connection or table is unavailable. Admin deletions ask for confirmation and are removed from the persisted app state; if a configured Supabase write fails, the API reports an error instead of pretending the deletion was saved.
 
 ### Local development
 
