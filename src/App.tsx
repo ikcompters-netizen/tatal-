@@ -45,33 +45,33 @@ import { OrderTrackerModal } from './components/OrderTrackerModal';
 const REVIEWS = [
   {
     name: 'Aqeedat Butt',
-    title: 'Brightening serum vitamin c',
+    title: 'Already on my second bottle',
     quote:
-      'I really like your Vitamin C serum and this is my second bottle. My skin looks brighter and more even-toned every morning.',
+      'I’ve been using the serum for a few weeks and my skin looks a bit brighter. It feels light and doesn’t leave my face sticky, which I really like.',
     productName: 'Brightening Face Serum',
     image: '/images/brightening-serum.jpg',
   },
   {
     name: 'Hira Malik',
-    title: 'Best for acne-prone skin',
+    title: 'Gentle on my sensitive skin',
     quote:
-      'I have sensitive acne-prone skin and this really helped calm my breakouts. Zero irritation, skin feels clean and balanced.',
+      'I was a little nervous to try something new, but this cleanser hasn’t irritated my skin. It leaves my face feeling clean without that tight, dry feeling.',
     productName: 'Acne Fighting Clarifying Serum',
     image: '/images/cleanser-toner.jpg',
   },
   {
     name: 'Sana Ahmed',
-    title: 'The glow is real',
+    title: 'Lovely texture, not too heavy',
     quote:
-      'After using the Peach Sunrise Body Butter my skin literally glows. The whipped texture melts right in without feeling greasy.',
+      'The body butter feels really nice and sinks in better than I expected. I use it after a shower, and the scent is soft rather than overpowering.',
     productName: 'Peach Sunrise Whipped Body Butter',
     image: '/images/body-butter.jpg',
   },
   {
     name: 'Mahnoor Siddiqui',
-    title: 'Super hydrating overnight',
+    title: 'A nice part of my night routine',
     quote:
-      'Waking up after using the Night Repair Serum feels like a spa facial. Packaging is gorgeous and delivery was super fast.',
+      'I use a few drops before bed and wake up with my skin feeling soft. A little goes a long way, so the bottle has lasted me well so far.',
     productName: 'Multi-Action Night Repair Face Serum',
     image: '/images/night-repair-serum.jpg',
   },
@@ -1177,27 +1177,42 @@ export function App() {
         </div>
 
         <div className="mt-8 grid gap-4 sm:mt-10 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
-          {REVIEWS.map((r, idx) => (
-            <div key={idx} className="flex flex-col justify-between rounded-2xl border border-[#E5DDD0] bg-white p-5">
+          {(data?.reviews?.length
+            ? [...data.reviews].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0, 8).map((review) => {
+                const product = products.find((item) => item.id === review.product_id);
+                return {
+                  key: `review-${review.id}`,
+                  name: review.author_name,
+                  title: review.title || `Review of ${product?.name || 'our product'}`,
+                  quote: review.comment,
+                  productName: product?.name || 'Glow & Grow product',
+                  image: product?.image || '/images/brightening-serum.jpg',
+                  rating: review.rating,
+                  isSample: false,
+                };
+              })
+            : REVIEWS.map((review, idx) => ({ key: `sample-${idx}`, ...review, rating: 5, isSample: true }))
+          ).map((review) => (
+            <div key={review.key} className="flex flex-col justify-between rounded-2xl border border-[#E5DDD0] bg-white p-5">
               <div>
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-bold text-[#1F1815]">{r.name}</p>
-                    <p className="text-[11px] font-semibold text-emerald-700">Verified Buyer</p>
+                    <p className="text-sm font-bold text-[#1F1815]">{review.name}</p>
+                    <p className="text-[11px] font-semibold text-emerald-700">{review.isSample ? 'Example review' : 'Customer Review'}</p>
                   </div>
                   <div className="flex gap-0.5 text-amber-400">
-                    {Array.from({ length: 5 }).map((_, i) => (
+                    {Array.from({ length: review.rating }).map((_, i) => (
                       <Star key={i} className="h-3.5 w-3.5 fill-current" />
                     ))}
                   </div>
                 </div>
-                <h3 className="mt-4 text-sm font-bold text-[#1F1815]">{r.title}</h3>
-                <p className="mt-2 text-xs leading-relaxed text-[#5C4E45]">{r.quote}</p>
+                <h3 className="mt-4 text-sm font-bold text-[#1F1815]">{review.title}</h3>
+                <p className="mt-2 text-xs leading-relaxed text-[#5C4E45]">{review.quote}</p>
               </div>
 
               <div className="mt-5 flex items-center gap-3 border-t border-[#F0E9DD] pt-3">
-                <img src={r.image} alt={r.productName} className="h-10 w-10 shrink-0 rounded-lg object-cover" />
-                <p className="text-xs font-semibold text-[#8E4A34]">{r.productName}</p>
+                <img src={review.image} alt={review.productName} className="h-10 w-10 shrink-0 rounded-lg object-cover" />
+                <p className="text-xs font-semibold text-[#8E4A34]">{review.productName}</p>
               </div>
             </div>
           ))}
