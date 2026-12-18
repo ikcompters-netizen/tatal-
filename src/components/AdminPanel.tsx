@@ -1259,20 +1259,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })}
                       className="w-full rounded-xl border border-[#DDD3C4] px-3 py-2 text-sm"
                     >
-                      {['Face Care', 'Body Care', 'Makeup', 'Hair Care', 'Bundles'].map((c) => (
+                      {['Face Care', 'Body Care', 'Makeup', 'Hair Care', 'Hair Extensions', 'Bundles'].map((c) => (
                         <option key={c}>{c}</option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-semibold text-[#5C4E45]">Skin Concern</label>
+                    <label className="mb-1 block text-xs font-semibold text-[#5C4E45]">Skin / Hair Concern (Optional)</label>
                     <select
                       value={newProduct.concern}
                       onChange={(e) => setNewProduct({ ...newProduct, concern: e.target.value })}
                       className="w-full rounded-xl border border-[#DDD3C4] px-3 py-2 text-sm"
                     >
-                      {['Glow', 'Brightening', 'Acne Care', 'Hydration', 'Anti-Aging'].map((c) => (
-                        <option key={c}>{c}</option>
+                      <option value="">None (optional)</option>
+                      {['Glow', 'Brightening', 'Acne Care', 'Hydration', 'Anti-Aging', 'Hair Growth', 'Hair Fall', 'Dryness', 'Frizz Control', 'Scalp Care'].map((c) => (
+                        <option key={c} value={c}>{c}</option>
                       ))}
                     </select>
                   </div>
